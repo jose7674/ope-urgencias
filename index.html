@@ -97,10 +97,26 @@ function header(title, sub, back) {
 
 function home() {
   header("OPE Urgencias", "Resumen, test y repaso por tema", false);
-  app.innerHTML = '<ul class="temas">' + DATA.map((t, i) => { const s = stats(t); const pc = Math.round(100 * s.seen / s.total);
+  const nf = allFails().length;
+  app.innerHTML = '<button class="big" id="ex">Examen global (50 preguntas)</button><p>Preguntas de todos los temas mezcladas. Primero salen las que aún no has visto.</p>' +
+    (nf ? '<button class="sec" id="gf">Repasar todos mis fallos (' + nf + ')</button>' : '<p class="note" style="margin-top:0">Cuando falles alguna pregunta, aquí podrás repasar todos tus fallos.</p>') +
+    '<h2 style="font-size:21px;margin:26px 0 12px">Temas</h2><ul class="temas">' + DATA.map((t, i) => { const s = stats(t); const pc = Math.round(100 * s.seen / s.total);
     return '<li><button class="tema" data-i="' + i + '"><b>Tema ' + esc(Number(t.id)) + ". " + esc(t.titulo) + "</b><small>" + s.seen + " de " + s.total + " preguntas vistas" + (s.seen ? " · " + Math.round(100 * s.ok / s.seen) + " % de aciertos" : "") + '</small><div class="bar"><i style="width:' + pc + '%"></i></div></button></li>'; }).join("") + "</ul>" +
     '<p class="note">Tu progreso se guarda solo en este dispositivo.</p>';
   app.querySelectorAll(".tema").forEach(b => b.onclick = () => tema(DATA[b.dataset.i], "res"));
+  document.getElementById("ex").onclick = () => run(exam(), "Examen global", null);
+  const gf = document.getElementById("gf"); if (gf) gf.onclick = () => run(oldest(allFails()).slice(0, 20), "Repaso de todos mis fallos", null);
+}
+const isFail = (t, q) => prog[qid(t, q)] && !prog[qid(t, q)].ok;
+function allFails() { const r = []; for (const t of DATA) for (const q of t.preguntas) if (isFail(t, q)) r.push([t, q]); return r; }
+const age = (t, q) => { const p = prog[qid(t, q)]; return p ? p.at : 0; };
+function oldest(items) { shuffle(items); return items.sort((a, b) => age(a[0], a[1]) - age(b[0], b[1])); }
+function exam() {
+  // 50 temas distintos al azar (o se repiten si hay menos); de cada uno, la pregunta menos reciente
+  const ts = shuffle(DATA.slice()), out = [];
+  for (let k = 0; out.length < 50; k++) { const t = ts[k % ts.length]; const used = new Set(out.filter(x => x[0] === t).map(x => x[1]));
+    const pool = t.preguntas.filter(q => !used.has(q)); if (!pool.length) continue; out.push(oldest(pool.map(q => [t, q]))[0]); }
+  return shuffle(out);
 }
 
 function tema(t, tab) {
@@ -132,18 +148,22 @@ function pick(t, mode) {
 }
 
 function test(t, mode) {
-  const qs = pick(t, mode), lab = mode == "test" ? "Test del tema" : mode == "rep" ? "Repaso" : "Repaso de fallos";
-  let i = 0, hits = 0;
+  run(pick(t, mode).map(q => [t, q]), mode == "test" ? "Test del tema" : mode == "rep" ? "Repaso" : "Repaso de fallos", t, mode);
+}
+function run(items, lab, t0, mode) {
+  if (!items.length) { home(); return; }
+  let i = 0, hits = 0; const wrong = [];
   const show = () => {
-    const q = qs[i];
+    const [t, q] = items[i], qs = items;
     const order = shuffle([0, 1, 2, 3]);
     header("Tema " + Number(t.id) + ". " + t.titulo, lab, true);
+    if (!t0) hd.querySelector("p").textContent = lab;
     app.innerHTML = '<div class="cnt"><span>Pregunta ' + (i + 1) + " de " + qs.length + "</span><span>" + hits + " aciertos</span></div>" +
       '<div class="bar"><i style="width:' + (100 * i / qs.length) + '%"></i></div>' +
       '<p class="q">' + esc(q.p) + '</p><div class="ops">' + order.map((o, k) => '<button class="op" data-o="' + o + '"><span>' + L[k] + "</span>" + esc(q.o[o]) + "</button>").join("") + '</div><div id="after"></div>';
     app.querySelectorAll(".op").forEach(b => b.onclick = () => {
       const o = Number(b.dataset.o), ok = o === q.c;
-      if (ok) hits++;
+      if (ok) hits++; else wrong.push(items[i]);
       prog[qid(t, q)] = { ok, at: Date.now() }; save();
       app.querySelectorAll(".op").forEach(x => { x.disabled = true; if (Number(x.dataset.o) === q.c) x.classList.add("ok"); });
       if (!ok) b.classList.add("ko");
@@ -152,6 +172,18 @@ function test(t, mode) {
     });
   };
   const end = () => {
+    const qs = items;
+    if (!t0) {
+      header(lab, "Resultado", true);
+      app.innerHTML = '<p class="score">' + hits + "/" + qs.length + "</p><p>" + Math.round(100 * hits / qs.length) + " % de aciertos. " + (hits / qs.length >= 0.8 ? "Muy bien." : hits / qs.length >= 0.5 ? "Vas bien, repasa los fallos." : "Conviene repasar los temas que fallas.") + "</p>" +
+        (wrong.length ? '<button class="big" id="wf">Repasar los ' + wrong.length + ' fallos de esta ronda</button><p>Temas con fallos: ' + [...new Set(wrong.map(w => Number(w[0].id)))].sort((a, b) => a - b).join(", ") + "</p>" : "") +
+        '<button class="sec" id="ag">' + (lab == "Examen global" ? "Otro examen global" : "Seguir repasando fallos") + '</button><button class="sec" id="hm">Ver todos los temas</button>';
+      const wf = document.getElementById("wf"); if (wf) wf.onclick = () => run(wrong.slice(), "Repaso de fallos", null);
+      document.getElementById("ag").onclick = () => lab == "Examen global" ? run(exam(), lab, null) : run(oldest(allFails()).slice(0, 20), "Repaso de todos mis fallos", null);
+      document.getElementById("hm").onclick = home;
+      return;
+    }
+    const t = t0;
     header("Tema " + Number(t.id) + ". " + t.titulo, "Resultado", true);
     app.innerHTML = '<p class="score">' + hits + "/" + qs.length + "</p><p>" + (hits / qs.length >= 0.8 ? "Muy bien. " : hits / qs.length >= 0.5 ? "Vas bien, repasa los fallos. " : "Conviene volver a leer el resumen. ") + "</p>" +
       (mode == "test" && t.preguntas.length > 20 ? '<button class="big" id="ag2">Repaso: 20 preguntas nuevas</button>' : '<button class="big" id="ag">' + (mode == "test" ? "Repetir el test" : "Otras 20 preguntas") + '</button>') + '<button class="sec" id="rr">Volver al resumen</button><button class="sec" id="hm">Ver todos los temas</button>';
