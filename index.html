@@ -104,7 +104,7 @@ function home() {
   const nf = allFails().length;
   app.innerHTML = '<button class="big" id="ex">Examen global (50 preguntas)</button><p>Preguntas de todos los temas mezcladas. Primero salen las que aún no has visto.</p>' +
     (nf ? '<button class="sec" id="gf">Repasar todos mis fallos (' + nf + ')</button>' : '<p class="note" style="margin-top:0">Cuando falles alguna pregunta, aquí podrás repasar todos tus fallos.</p>') +
-    '<a class="sec pdf" href="https://jose7674.github.io/ope-urgencias/OPE-Urgencias-resumenes.pdf" target="_blank" rel="noopener" download>📄 Descargar resúmenes en PDF</a>' +
+    '<a class="sec pdf" href="https://jose7674.github.io/ope-urgencias/OPE-Urgencias-resumenes.pdf" target="_blank" rel="noopener">📄 Descargar resúmenes en PDF</a>' +
     '<h2 style="font-size:21px;margin:26px 0 12px">Temas</h2><ul class="temas">' + DATA.map((t, i) => { const s = stats(t); const pc = Math.round(100 * s.seen / s.total);
     return '<li><button class="tema" data-i="' + i + '"><b>Tema ' + esc(Number(t.id)) + ". " + esc(t.titulo) + "</b><small>" + s.seen + " de " + s.total + " preguntas vistas" + (s.seen ? " · " + Math.round(100 * s.ok / s.seen) + " % de aciertos" : "") + '</small><div class="bar"><i style="width:' + pc + '%"></i></div></button></li>'; }).join("") + "</ul>" +
     '<p class="note">Tu progreso se guarda solo en este dispositivo.</p>';
